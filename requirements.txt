@@ -1,5 +1,10 @@
+
+streamlit
 sqlalchemy
 pymysql
 python-dotenv
 pandas
 openpyxl
+xlrd
+google-genai
+sqlglot

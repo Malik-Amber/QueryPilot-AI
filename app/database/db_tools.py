@@ -1,11 +1,11 @@
 
-# Import SQLAlchemy text function.
-from sqlalchemy import text
+import re
 
-# Import database connection.
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.database.connection import engine
 
-# Import existing database functions.
 from app.database.pandas_to_mysql import (
     inspect_table,
     get_table_data,
@@ -13,20 +13,32 @@ from app.database.pandas_to_mysql import (
 )
 
 
+# ==========================================
 # FUNCTION 1: GET TABLE SCHEMA
-def get_schema(table_name):
+# ==========================================
 
+def get_schema(table_name):
     return inspect_table(table_name)
 
 
+# ==========================================
 # FUNCTION 2: GET TABLE DATA
-def get_data(table_name):
+# ==========================================
 
+def get_data(table_name):
     return get_table_data(table_name)
 
 
-# FUNCTION 3: RUN A QUERY ON A TABLE
-def run_query(table_name, columns="*", condition=None, params=None):
+# ==========================================
+# FUNCTION 3: RUN QUERY ON A TABLE
+# ==========================================
+
+def run_query(
+    table_name,
+    columns="*",
+    condition=None,
+    params=None
+):
 
     return query_table(
         table_name,
@@ -36,22 +48,33 @@ def run_query(table_name, columns="*", condition=None, params=None):
     )
 
 
+# ==========================================
 # FUNCTION 4: LIST ALL DATABASE TABLES
+# ==========================================
+
 def list_tables():
 
     try:
 
+        query = text("""
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = DATABASE()
+            ORDER BY table_name
+        """)
+
         with engine.connect() as connection:
 
-            result = connection.execute(
-                text("SHOW TABLES")
-            )
+            result = connection.execute(query)
 
-            tables = [row[0] for row in result]
+            tables = [
+                row[0]
+                for row in result.fetchall()
+            ]
 
             return tables
 
-    except Exception as error:
+    except SQLAlchemyError as error:
 
         print("Error while listing tables!")
         print(error)
@@ -59,13 +82,18 @@ def list_tables():
         return None
 
 
+# ==========================================
 # FUNCTION 5: GET ALL DATABASE SCHEMAS
+# ==========================================
+
 def get_all_schemas():
 
     tables = list_tables()
 
     if not tables:
+
         print("No tables found!")
+
         return None
 
     all_schemas = {}
@@ -77,12 +105,16 @@ def get_all_schemas():
         schema = get_schema(table)
 
         if schema:
+
             all_schemas[table] = schema
 
     return all_schemas
 
 
-# FUNCTION 6: CONVERT DATABASE SCHEMAS INTO TEXT
+# ==========================================
+# FUNCTION 6: CONVERT SCHEMAS INTO TEXT
+# ==========================================
+
 def get_schema_text():
 
     all_schemas = get_all_schemas()
@@ -110,36 +142,48 @@ def get_schema_text():
     return schema_text
 
 
-# FUNCTION 7: DELETE A DATABASE TABLE
-def delete_table(table_name):
+# ==========================================
+# FUNCTION 7: DELETE DATABASE TABLE
+# ==========================================
 
-    import re
+def delete_table(table_name):
 
     try:
 
-        # STEP 1: Get the existing database tables.
+        # Validate table name
+        if not isinstance(table_name, str) or not re.fullmatch(
+            r"[A-Za-z_][A-Za-z0-9_]{0,63}",
+            table_name
+        ):
+
+            return False, "Invalid table name!"
+
+        # Check existing tables
         available_tables = list_tables()
 
         if available_tables is None:
+
             return False, "Could not retrieve database tables!"
 
-        # STEP 2: Check whether the selected table exists.
         if table_name not in available_tables:
+
             return False, "Selected dataset does not exist!"
 
-        # STEP 3: Validate the table name.
-        if not re.fullmatch(r"[A-Za-z0-9_]+", table_name):
-            return False, "Invalid table name!"
-
-        # STEP 4: Delete the selected table.
+        # Delete selected table
         with engine.begin() as connection:
 
             connection.execute(
                 text(f"DROP TABLE `{table_name}`")
             )
 
-        return True, f"Dataset '{table_name}' deleted successfully!"
+        return True, (
+            f"Dataset '{table_name}' deleted successfully!"
+        )
 
-    except Exception as error:
+    except SQLAlchemyError as error:
 
-        return False, f"Error deleting dataset: {error}"
+        print("Error deleting dataset:", error)
+
+        return False, "Unable to delete the selected dataset."
+
+

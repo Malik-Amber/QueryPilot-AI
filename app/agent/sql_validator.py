@@ -77,7 +77,7 @@ def validate_sql(sql_query, allowed_schemas=None):
 
             return False, "UNION queries are not allowed!"
 
-        # STEP 6: Reject JOIN operations for now
+        # STEP 6: Reject JOIN operations
         if parsed_query.args.get("joins"):
 
             return False, "JOIN queries are not supported yet!"
@@ -98,14 +98,6 @@ def validate_sql(sql_query, allowed_schemas=None):
 
         for function in parsed_query.find_all(exp.Func):
 
-            # AND, OR and NOT are logical operators,
-            # not SQL functions. Allow them.
-            if isinstance(
-                function,
-                (exp.And, exp.Or, exp.Not)
-            ):
-                continue
-
             function_name = str(
                 getattr(function, "name", "")
             ).upper()
@@ -114,7 +106,6 @@ def validate_sql(sql_query, allowed_schemas=None):
                 function.sql_name()
             ).upper()
 
-            # Identify actual function name
             if sql_function_name == "ANONYMOUS":
 
                 actual_function = function_name
@@ -123,7 +114,6 @@ def validate_sql(sql_query, allowed_schemas=None):
 
                 actual_function = sql_function_name
 
-            # Reject unsupported functions
             if actual_function not in ALLOWED_FUNCTIONS:
 
                 return False, (
@@ -137,7 +127,6 @@ def validate_sql(sql_query, allowed_schemas=None):
 
         if allowed_schemas is not None:
 
-            # Convert schema names to lowercase
             schemas = {
                 table.lower(): {
                     column.lower()
@@ -146,7 +135,7 @@ def validate_sql(sql_query, allowed_schemas=None):
                 for table, columns in allowed_schemas.items()
             }
 
-            # STEP 11: Find all tables
+            # Find all tables
             tables = list(
                 parsed_query.find_all(exp.Table)
             )
@@ -180,19 +169,19 @@ def validate_sql(sql_query, allowed_schemas=None):
 
                 return False, f"Unknown table: {table.name}"
 
-            # STEP 12: Create table alias mapping
+            # Create table alias mapping
             table_aliases = {
                 table.alias_or_name.lower(): table_name
             }
 
-            # STEP 13: Collect SELECT aliases
+            # Collect SELECT aliases
             select_aliases = {
                 alias.alias.lower()
                 for alias in parsed_query.expressions
                 if isinstance(alias, exp.Alias)
             }
 
-            # STEP 14: Validate every column
+            # Validate every column
             for column in parsed_query.find_all(exp.Column):
 
                 column_name = column.name.lower()
@@ -211,7 +200,6 @@ def validate_sql(sql_query, allowed_schemas=None):
 
                     actual_table = table_aliases[table_alias]
 
-                    # Allow SELECT *
                     if column_name == "*":
                         continue
 
@@ -232,18 +220,16 @@ def validate_sql(sql_query, allowed_schemas=None):
                         ):
                             continue
 
-                    # Allow SELECT *
                     if column_name == "*":
                         continue
 
-                    # Validate against selected table
                     if column_name not in schemas[table_name]:
 
                         return False, (
                             f"Unknown column: {column.name}"
                         )
 
-        # STEP 15: Query passed validation
+        # STEP 11: Query passed validation
         return True, (
             "SQL query passed security validation!"
         )

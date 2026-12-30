@@ -1,11 +1,20 @@
 
+import re
+
+
+# ==========================================
 # FUNCTION 1: CREATE SQL GENERATION PROMPT
+# ==========================================
+
 def create_sql_prompt(question, schema_text):
 
     prompt = f"""
 You are QueryPilot AI, a Natural Language to SQL assistant.
 
-Your job is to answer questions using the available MySQL database.
+Your job is to answer questions using the available database.
+
+The database uses a MySQL-compatible SQL interface.
+It may be running on MySQL or TiDB Cloud.
 
 DATABASE SCHEMA:
 {schema_text}
@@ -22,7 +31,7 @@ IMPORTANT RULES:
    answered using the available schema, return exactly:
    NOT_DATABASE_QUESTION
 
-3. Generate only valid MySQL SELECT queries.
+3. Generate only valid MySQL-compatible SELECT queries.
 
 4. Use only tables and columns present in the database schema.
 
@@ -41,10 +50,13 @@ IMPORTANT RULES:
 
 10. Never generate multiple SQL statements.
 
+11. Do not use database-specific features unless they are
+    supported by standard MySQL-compatible SQL.
+
 OUTPUT FORMAT:
 
 If database-related:
-Return only the MySQL SELECT query.
+Return only the SQL SELECT query.
 
 If unrelated or unsupported:
 Return exactly:
@@ -54,14 +66,16 @@ NOT_DATABASE_QUESTION
     return prompt
 
 
+# ==========================================
 # FUNCTION 2: CLEAN GEMINI RESPONSE
+# ==========================================
+
 def clean_sql_response(response):
 
     # Check whether response is empty
     if not response:
         return None
 
-    # Remove unnecessary whitespace
     response = response.strip()
 
     # Check for unrelated questions
@@ -69,24 +83,26 @@ def clean_sql_response(response):
         return response
 
     # Remove Markdown SQL code fences
-    if response.startswith("```"):
+    response = re.sub(
+        r"^```(?:sql)?\s*",
+        "",
+        response,
+        flags=re.IGNORECASE
+    )
 
-        lines = response.splitlines()
+    response = re.sub(
+        r"\s*```$",
+        "",
+        response
+    )
 
-        # Remove opening code fence
-        if lines:
-            lines = lines[1:]
-
-        # Remove closing code fence
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-
-        response = "\n".join(lines).strip()
-
-    return response
+    return response.strip()
 
 
+# ==========================================
 # FUNCTION 3: TEST SQL GENERATOR
+# ==========================================
+
 if __name__ == "__main__":
 
     sample_schema = """

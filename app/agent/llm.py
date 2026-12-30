@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 # ==========================================
-# STEP 2: LOAD ENVIRONMENT VARIABLES
+# STEP 2: LOAD LOCAL ENVIRONMENT VARIABLES
 # ==========================================
 
 load_dotenv(BASE_DIR / ".env")
@@ -27,10 +27,28 @@ load_dotenv(BASE_DIR / ".env")
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 
+# If not available in environment variables,
+# try retrieving it from Streamlit Secrets.
+
+if not API_KEY:
+
+    try:
+
+        import streamlit as st
+
+        API_KEY = st.secrets.get("GEMINI_API_KEY")
+
+    except Exception:
+
+        API_KEY = None
+
+
 if not API_KEY:
 
     raise ValueError(
-        "Gemini API key not found in .env file!"
+        "Gemini API key not found. "
+        "Configure GEMINI_API_KEY in .env "
+        "or Streamlit Secrets."
     )
 
 
@@ -125,7 +143,6 @@ def ask_gemini(prompt):
                 for error_code in RETRYABLE_ERRORS
             )
 
-            # Do not retry permanent errors
             if not is_retryable:
 
                 print(

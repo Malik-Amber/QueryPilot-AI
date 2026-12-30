@@ -2,35 +2,102 @@
 import os
 from pathlib import Path
 
+import streamlit as st
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
 
-# STEP 1: Find the project root directory
+# ==========================================
+# STEP 1: PROJECT CONFIGURATION
+# ==========================================
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-# STEP 2: Load environment variables from .env
 load_dotenv(BASE_DIR / ".env")
 
 
-# STEP 3: Read database configuration
-DB_HOST = os.getenv("DB_HOST")
-DB_PORT = int(os.getenv("DB_PORT", "3306"))
+# ==========================================
+# STEP 2: CONFIGURATION HELPER
+# ==========================================
 
-DB_USER = os.getenv("READONLY_DB_USER")
-DB_PASSWORD = os.getenv("READONLY_DB_PASSWORD")
-DB_NAME = os.getenv("READONLY_DB_NAME")
+def get_config(key, default=None):
+
+    value = os.getenv(key)
+
+    if value is not None:
+        return value
+
+    try:
+        return st.secrets.get(key, default)
+    except Exception:
+        return default
 
 
-# STEP 4: Check whether configuration is available
-if not all([DB_HOST, DB_USER, DB_PASSWORD, DB_NAME]):
+DATABASE_ENV = str(
+    get_config("DATABASE_ENV", "local")
+).lower()
+
+
+# ==========================================
+# STEP 3: DATABASE CONFIGURATION
+# ==========================================
+
+if DATABASE_ENV == "cloud":
+
+    DB_HOST = get_config("TIDB_HOST")
+    DB_PORT = int(get_config("TIDB_PORT", "4000"))
+
+    DB_USER = get_config("TIDB_READONLY_USER")
+    DB_PASSWORD = get_config("TIDB_READONLY_PASSWORD")
+    DB_NAME = get_config("TIDB_DATABASE", "querypilot_ai")
+
+    CA_FILE = get_config("TIDB_CA_PATH", "tidb_ca.pem")
+    CA_PATH = BASE_DIR / CA_FILE
+
+    if not all([DB_HOST, DB_USER, DB_PASSWORD, DB_NAME]):
+        raise ValueError(
+            "Missing TiDB read-only configuration!"
+        )
+
+    if not CA_PATH.exists():
+        raise FileNotFoundError(
+            "TiDB CA certificate not found!"
+        )
+
+    CONNECT_ARGS = {
+        "ssl": {
+            "ca": str(CA_PATH)
+        }
+    }
+
+elif DATABASE_ENV == "local":
+
+    DB_HOST = get_config("DB_HOST")
+    DB_PORT = int(get_config("DB_PORT", "3306"))
+
+    DB_USER = get_config("READONLY_DB_USER")
+    DB_PASSWORD = get_config("READONLY_DB_PASSWORD")
+    DB_NAME = get_config("READONLY_DB_NAME")
+
+    if not all([DB_HOST, DB_USER, DB_PASSWORD, DB_NAME]):
+        raise ValueError(
+            "Missing local read-only database configuration!"
+        )
+
+    CONNECT_ARGS = {}
+
+else:
+
     raise ValueError(
-        "Missing read-only database configuration in .env!"
+        "Invalid DATABASE_ENV. Choose 'local' or 'cloud'."
     )
 
 
-# STEP 5: Build the database URL
+# ==========================================
+# STEP 4: BUILD DATABASE URL
+# ==========================================
+
 DATABASE_URL = URL.create(
     drivername="mysql+pymysql",
     username=DB_USER,
@@ -41,14 +108,21 @@ DATABASE_URL = URL.create(
 )
 
 
-# STEP 6: Create a separate SQLAlchemy engine
+# ==========================================
+# STEP 5: CREATE READ-ONLY ENGINE
+# ==========================================
+
 readonly_engine = create_engine(
     DATABASE_URL,
-    pool_pre_ping=True
+    pool_pre_ping=True,
+    connect_args=CONNECT_ARGS
 )
 
 
-# STEP 7: Test the read-only connection
+# ==========================================
+# STEP 6: TEST READ-ONLY CONNECTION
+# ==========================================
+
 def test_readonly_connection():
 
     try:
@@ -62,7 +136,8 @@ def test_readonly_connection():
             version = result.scalar()
 
             print("Read-only database connected successfully!")
-            print("MySQL Version:", version)
+            print("Database environment:", DATABASE_ENV)
+            print("Database version:", version)
 
     except Exception as error:
 
@@ -70,6 +145,6 @@ def test_readonly_connection():
         print("Error:", error)
 
 
-# STEP 8: Run the test when this file is executed directly
 if __name__ == "__main__":
+
     test_readonly_connection()
