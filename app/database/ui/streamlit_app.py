@@ -1,13 +1,29 @@
 
-import streamlit as st
-import pandas as pd
+import sys
+from pathlib import Path
 
-from io import BytesIO
+# ==========================================
+# PROJECT ROOT CONFIGURATION
+# ==========================================
+
+# streamlit_app.py is located at:
+# app/database/ui/streamlit_app.py
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+# Add project root to Python's import path
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 
 # ==========================================
 # IMPORTS
 # ==========================================
+
+import streamlit as st
+import pandas as pd
+
+from io import BytesIO
 
 from app.agent.test_gemini import process_question
 
